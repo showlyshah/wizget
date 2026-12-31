@@ -57,7 +57,8 @@ jobs:
       - name: Configure Android environment
         run: |
           echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
-          echo "NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
+          NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018"
+          echo "NDK_HOME=$NDK_HOME" >> "$GITHUB_ENV"
           # Android's bionic libc provides pthread symbols but has no separate libpthread.
           # Place a linker-script alias in the NDK sysroot library directory, which ld.lld
           # searches automatically for the selected Android API level.
