@@ -259,6 +259,40 @@ jobs:
           PY
           cargo fetch --manifest-path src-tauri/Cargo.toml --target aarch64-linux-android
 
+      - name: Add Android platform abstraction fallback
+        working-directory: prism-upstream/app
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          platform = Path("../crates/prism-core/src/platform.rs")
+          source = platform.read_text()
+          if '#[cfg(target_os = "android")]\\nmod imp' not in source:
+              source += '''
+
+          // Android deliberately reports desktop power-management actions as unsupported.
+          // Download keep-awake is handled by the Android foreground-service layer, not shell commands.
+          #[cfg(target_os = "android")]
+          mod imp {
+              use super::{PResult, PlatformError, PowerAction};
+
+              pub fn power(_action: PowerAction) -> PResult<()> {
+                  Err(PlatformError::Unsupported)
+              }
+
+              pub fn set_keep_awake(_on: bool) {
+                  // No-op until the native Android foreground-service integration is installed.
+              }
+
+              pub fn schedule_wake(_unix_secs: i64) -> PResult<()> {
+                  Err(PlatformError::Unsupported)
+              }
+          }
+          '''
+              platform.write_text(source)
+          print("Registered explicit Android platform fallback for power, keep-awake and wake scheduling.")
+          PY
+
       - name: Build arm64 Android APK
         working-directory: prism-upstream/app
         run: npx tauri android build --apk --target aarch64
