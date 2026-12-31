@@ -115,6 +115,38 @@ jobs:
         working-directory: prism-upstream/app
         run: npx tauri android init
 
+      - name: Patch UnRAR timestamp call for Android NDK
+        working-directory: prism-upstream/app
+        run: |
+          cargo fetch --manifest-path src-tauri/Cargo.toml --target aarch64-linux-android
+          python3 - <<'PY'
+          from pathlib import Path
+
+          registry = Path.home() / ".cargo" / "registry" / "src"
+          matches = []
+          for source in registry.rglob("ulinks.cpp"):
+              if "unrar_sys-" not in str(source):
+                  continue
+              original = source.read_text()
+              needle = "lutimes(LinkNameA.c_str(),tv);"
+              if needle in original:
+                  patched = original.replace(
+                      needle,
+                      "// Android's bionic libc has no lutimes(); symlink timestamps are optional.\n"
+                      "#if !defined(__ANDROID__)\n"
+                      "  lutimes(LinkNameA.c_str(),tv);\n"
+                      "#endif",
+                      1,
+                  )
+                  source.write_text(patched)
+                  matches.append(str(source))
+          if len(matches) != 1:
+              raise SystemExit(
+                  f"Expected exactly one unrar_sys ulinks.cpp to patch; found {len(matches)}: {matches}"
+              )
+          print(f"Patched Android-only UnRAR timestamp compatibility: {matches[0]}")
+          PY
+
       - name: Build arm64 Android APK
         working-directory: prism-upstream/app
         run: npx tauri android build --apk --target aarch64
