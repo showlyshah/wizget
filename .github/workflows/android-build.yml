@@ -45,7 +45,7 @@ jobs:
         with:
           targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
 
-      - name: Install Node.js
+      - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
           node-version: "22"
@@ -56,16 +56,12 @@ jobs:
         run: |
           echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
           echo "NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
-          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
-
-      - name: Install Tauri CLI
-        run: cargo install tauri-cli --version "^2" --locked
 
       - name: Install Prism UI dependencies
         working-directory: prism-upstream/app
         run: npm ci
 
-      - name: Apply wizget Android identity to isolated build copy
+      - name: Apply wizget identity to isolated upstream build copy
         working-directory: prism-upstream/app
         run: |
           node --input-type=module <<'NODE'
@@ -73,28 +69,27 @@ jobs:
           const p = 'src-tauri/tauri.conf.json';
           const c = JSON.parse(fs.readFileSync(p, 'utf8'));
           c.productName = 'wizget⏬';
-          c.mainBinaryName = 'wizget';
           c.identifier = 'dev.wizget.manager';
           c.app.windows = [{ label: 'main', title: 'wizget⏬', url: 'index.html', width: 412, height: 892, center: true, decorations: false }];
-          c.bundle.targets = ['apk'];
           delete c.bundle.externalBin;
           delete c.bundle.fileAssociations;
+          delete c.bundle.resources;
           fs.writeFileSync(p, JSON.stringify(c, null, 2) + '\n');
           NODE
 
       - name: Initialize Tauri Android project
         working-directory: prism-upstream/app
-        run: npm run tauri android init
+        run: npx tauri android init
 
-      - name: Build Android APK
+      - name: Build arm64 Android APK
         working-directory: prism-upstream/app
-        run: npm run tauri android build -- --apk --target aarch64
+        run: npx tauri android build --apk --target aarch64
 
       - name: Upload APK and build diagnostics
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: wizget-android-build
+          name: wizget-android-compatibility-build
           path: |
             prism-upstream/app/src-tauri/gen/android/app/build/outputs/**/*.apk
             prism-upstream/app/src-tauri/gen/android/app/build/reports/**
