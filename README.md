@@ -54,4 +54,4 @@ The upstream project is a Rust workspace with a React 19 + TypeScript + Vite UI 
 
 ## Build status
 
-No APK is claimed by this initial project foundation. Build and test instructions will be added with the first working Android build.
+The first CI run is an **Android compatibility smoke build** of the upstream Tauri application under the wizget package identity. It is not yet the completed Android port: the UI, foreground download service, storage flow and Android-specific feature replacements still require implementation and device testing. The APK must not be treated as feature-complete.
