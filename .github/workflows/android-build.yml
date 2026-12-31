@@ -58,12 +58,13 @@ jobs:
         run: |
           echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
           echo "NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
-          # Android's bionic libc provides pthread symbols; it has no standalone libpthread.
-          # Some native build scripts still emit -lpthread, so satisfy that lookup with
-          # a linker-script alias to libc rather than shipping a fake pthread implementation.
-          mkdir -p "$RUNNER_TEMP/android-pthread-shim"
-          printf 'INPUT(-lc)\n' > "$RUNNER_TEMP/android-pthread-shim/libpthread.so"
-          echo "CARGO_TARGET_AARCH64_LINUX_ANDROID_RUSTFLAGS=-L native=$RUNNER_TEMP/android-pthread-shim" >> "$GITHUB_ENV"
+          # Android's bionic libc provides pthread symbols but has no separate libpthread.
+          # Place a linker-script alias in the NDK sysroot library directory, which ld.lld
+          # searches automatically for the selected Android API level.
+          NDK_SYSROOT_LIB="$NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/35"
+          mkdir -p "$NDK_SYSROOT_LIB"
+          printf 'INPUT(-lc)\n' > "$NDK_SYSROOT_LIB/libpthread.so"
+          test -s "$NDK_SYSROOT_LIB/libpthread.so"
 
       - name: Install Prism UI dependencies
         working-directory: prism-upstream/app
