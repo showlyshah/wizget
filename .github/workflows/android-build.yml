@@ -293,6 +293,95 @@ jobs:
           print("Registered explicit Android platform fallback for power, keep-awake and wake scheduling.")
           PY
 
+      - name: Isolate desktop shell and create Android Tauri entry point
+        working-directory: prism-upstream/app
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          # The upstream main.rs is a desktop shell (tray, desktop windows, autostart,
+          # native messaging). Do not compile that shell for Android. Keep it intact in
+          # this isolated checkout and provide a small Android entry point that starts
+          # the real Prism Core and exposes the initial download/clipboard bridge.
+          lib = Path("src-tauri/src/lib.rs")
+          lib.write_text(r'''use prism_core::events::{CaptureInfo, CaptureSource};
+          use prism_core::manager::{Bootstrap, Core, CoreOptions, NewItem};
+          use serde::Deserialize;
+          use tauri::{AppHandle, Manager, State};
+
+          type CmdResult<T> = Result<T, String>;
+
+          #[derive(Deserialize)]
+          #[serde(rename_all = "camelCase")]
+          struct AddUrlArgs {
+              url: String,
+              referer: Option<String>,
+              username: Option<String>,
+              password: Option<String>,
+              file_name: Option<String>,
+          }
+
+          #[tauri::command]
+          async fn bootstrap(core: State<'_, Core>) -> CmdResult<Bootstrap> {
+              Ok(core.bootstrap())
+          }
+
+          #[tauri::command]
+          async fn add_url(core: State<'_, Core>, args: AddUrlArgs) -> CmdResult<CaptureInfo> {
+              let url = args.url.trim().to_string();
+              if url.is_empty() {
+                  return Err("Enter an address".into());
+              }
+              if !(url.contains("://") || url.starts_with("magnet:")) {
+                  return Err("The address must start with http://, https://, ftp:// or magnet:".into());
+              }
+              let item = NewItem {
+                  url,
+                  referer: args.referer,
+                  username: args.username.filter(|v| !v.is_empty()),
+                  password: args.password,
+                  file_name: args.file_name.filter(|v| !v.is_empty()),
+                  ..Default::default()
+              };
+              Ok(core.capture(item, CaptureSource::Manual))
+          }
+
+          #[tauri::command]
+          async fn clipboard_read(app: AppHandle) -> CmdResult<String> {
+              use tauri_plugin_clipboard_manager::ClipboardExt;
+              app.clipboard().read_text().map_err(|e| e.to_string())
+          }
+
+          #[tauri::command]
+          async fn clipboard_write(app: AppHandle, text: String) -> CmdResult<()> {
+              use tauri_plugin_clipboard_manager::ClipboardExt;
+              app.clipboard().write_text(text).map_err(|e| e.to_string())
+          }
+
+          #[cfg_attr(mobile, tauri::mobile_entry_point)]
+          pub fn run() {
+              tauri::Builder::default()
+                  .plugin(tauri_plugin_clipboard_manager::init())
+                  .plugin(tauri_plugin_notification::init())
+                  .setup(|app| {
+                      let core = tauri::async_runtime::block_on(Core::start(CoreOptions::default()))
+                          .expect("Prism Core failed to start on Android");
+                      app.manage(core);
+                      Ok(())
+                  })
+                  .invoke_handler(tauri::generate_handler![
+                      bootstrap,
+                      add_url,
+                      clipboard_read,
+                      clipboard_write
+                  ])
+                  .run(tauri::generate_context!())
+                  .expect("error while running wizget on Android");
+          }
+          ''')
+          print("Android shell now starts the real Prism Core without compiling desktop tray/window modules.")
+          PY
+
       - name: Build arm64 Android APK
         working-directory: prism-upstream/app
         run: npx tauri android build --apk --target aarch64
