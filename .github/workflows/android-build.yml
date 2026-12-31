@@ -243,7 +243,7 @@ jobs:
               raise SystemExit("Could not locate exact Prism clipboard command block")
           commands.write_text(source.replace(old, new, 1))
 
-          main = Path("src-tauri/src/main.rs")
+          main = Path("src-tauri/src/lib.rs")
           source = main.read_text()
           marker = "    let app = tauri::Builder::default()\n"
           if "tauri_plugin_clipboard_manager::init()" not in source:
