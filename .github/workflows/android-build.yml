@@ -79,6 +79,38 @@ jobs:
           fs.writeFileSync(p, JSON.stringify(c, null, 2) + '\n');
           NODE
 
+      - name: Prepare Rust library entry point for Tauri Android
+        working-directory: prism-upstream/app/src-tauri
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          src = Path("src")
+          main = src / "main.rs"
+          original = main.read_text()
+          if "pub fn run()" not in original:
+              mobile = original.replace(
+                  "fn main() {",
+                  "#[cfg_attr(mobile, tauri::mobile_entry_point)]\npub fn run() {",
+                  1,
+              )
+              if mobile == original:
+                  raise SystemExit("Could not locate the Prism main() entry point")
+              (src / "lib.rs").write_text(mobile)
+              main.write_text('fn main() {\n    prism_app::run();\n}\n')
+
+          cargo = Path("Cargo.toml")
+          manifest = cargo.read_text()
+          if "[lib]" not in manifest:
+              manifest += (
+                  "\n[lib]\n"
+                  'name = "prism_app"\n'
+                  'crate-type = ["staticlib", "cdylib", "rlib"]\n'
+              )
+              cargo.write_text(manifest)
+          PY
+
       - name: Initialize Tauri Android project
         working-directory: prism-upstream/app
         run: npx tauri android init
