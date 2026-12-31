@@ -1,0 +1,102 @@
+name: Android APK compatibility build
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/android-build.yml"
+      - "README.md"
+      - "android/**"
+
+permissions:
+  contents: read
+
+jobs:
+  android-apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Checkout wizget port
+        uses: actions/checkout@v4
+
+      - name: Checkout upstream Prism source
+        uses: actions/checkout@v4
+        with:
+          repository: FortoGraphy/prism-download-manager
+          ref: main
+          path: prism-upstream
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK components
+        run: |
+          sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
+
+      - name: Install Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: prism-upstream/app/package-lock.json
+
+      - name: Configure Android environment
+        run: |
+          echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
+          echo "NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+
+      - name: Install Tauri CLI
+        run: cargo install tauri-cli --version "^2" --locked
+
+      - name: Install Prism UI dependencies
+        working-directory: prism-upstream/app
+        run: npm ci
+
+      - name: Apply wizget Android identity to isolated build copy
+        working-directory: prism-upstream/app
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const p = 'src-tauri/tauri.conf.json';
+          const c = JSON.parse(fs.readFileSync(p, 'utf8'));
+          c.productName = 'wizget⏬';
+          c.mainBinaryName = 'wizget';
+          c.identifier = 'dev.wizget.manager';
+          c.app.windows = [{ label: 'main', title: 'wizget⏬', url: 'index.html', width: 412, height: 892, center: true, decorations: false }];
+          c.bundle.targets = ['apk'];
+          delete c.bundle.externalBin;
+          delete c.bundle.fileAssociations;
+          fs.writeFileSync(p, JSON.stringify(c, null, 2) + '\n');
+          NODE
+
+      - name: Initialize Tauri Android project
+        working-directory: prism-upstream/app
+        run: npm run tauri android init
+
+      - name: Build Android APK
+        working-directory: prism-upstream/app
+        run: npm run tauri android build -- --apk --target aarch64
+
+      - name: Upload APK and build diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: wizget-android-build
+          path: |
+            prism-upstream/app/src-tauri/gen/android/app/build/outputs/**/*.apk
+            prism-upstream/app/src-tauri/gen/android/app/build/reports/**
+          if-no-files-found: warn
+          retention-days: 14
