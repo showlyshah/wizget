@@ -209,32 +209,36 @@ jobs:
 
           commands = Path("app/src-tauri/src/commands.rs")
           source = commands.read_text()
-          old = """#[tauri::command]
-pub async fn clipboard_read() -> CmdResult<String> {
-    Ok({
-        arboard::Clipboard::new()
-            .and_then(|mut c| c.get_text())
-            .unwrap_or_default()
-    })
-}
-
-#[tauri::command]
-pub async fn clipboard_write(text: String) -> CmdResult<()> {
-    arboard::Clipboard::new()
-        .and_then(|mut c| c.set_text(text))
-        .map_err(err)
-}"""
-          new = """#[tauri::command]
-pub async fn clipboard_read(app: AppHandle) -> CmdResult<String> {
-    use tauri_plugin_clipboard_manager::ClipboardExt;
-    app.clipboard().read_text().map_err(err)
-}
-
-#[tauri::command]
-pub async fn clipboard_write(app: AppHandle, text: String) -> CmdResult<()> {
-    use tauri_plugin_clipboard_manager::ClipboardExt;
-    app.clipboard().write_text(text).map_err(err)
-}"""
+          old = "\n".join([
+              "#[tauri::command]",
+              "pub async fn clipboard_read() -> CmdResult<String> {",
+              "    Ok({",
+              "        arboard::Clipboard::new()",
+              "            .and_then(|mut c| c.get_text())",
+              "            .unwrap_or_default()",
+              "    })",
+              "}",
+              "",
+              "#[tauri::command]",
+              "pub async fn clipboard_write(text: String) -> CmdResult<()> {",
+              "    arboard::Clipboard::new()",
+              "        .and_then(|mut c| c.set_text(text))",
+              "        .map_err(err)",
+              "}",
+          ])
+          new = "\n".join([
+              "#[tauri::command]",
+              "pub async fn clipboard_read(app: AppHandle) -> CmdResult<String> {",
+              "    use tauri_plugin_clipboard_manager::ClipboardExt;",
+              "    app.clipboard().read_text().map_err(err)",
+              "}",
+              "",
+              "#[tauri::command]",
+              "pub async fn clipboard_write(app: AppHandle, text: String) -> CmdResult<()> {",
+              "    use tauri_plugin_clipboard_manager::ClipboardExt;",
+              "    app.clipboard().write_text(text).map_err(err)",
+              "}",
+          ])
           if old not in source:
               raise SystemExit("Could not locate exact Prism clipboard command block")
           commands.write_text(source.replace(old, new, 1))
