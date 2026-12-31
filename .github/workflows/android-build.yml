@@ -68,7 +68,19 @@ jobs:
           test -s "$NDK_SYSROOT_LIB/libpthread.so"
           echo "Android pthread shim installed at: $NDK_SYSROOT_LIB/libpthread.so"
           ls -l "$NDK_SYSROOT_LIB/libpthread.so"
-          echo "CARGO_TARGET_AARCH64_LINUX_ANDROID_RUSTFLAGS=-L native=$NDK_SYSROOT_LIB" >> "$GITHUB_ENV"
+          # Tauri's Cargo invocation did not propagate target RUSTFLAGS to the final
+          # native link command. Use a target linker wrapper so the shim path is
+          # unconditionally passed to clang/ld.lld.
+          LINKER_DIR="$RUNNER_TEMP/android-linker"
+          mkdir -p "$LINKER_DIR"
+          REAL_CLANG="$NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang"
+          cat > "$LINKER_DIR/aarch64-linux-android24-clang" <<EOF
+          #!/usr/bin/env bash
+          exec "$REAL_CLANG" "-Wl,-L,$NDK_SYSROOT_LIB" "\$@"
+          EOF
+          chmod +x "$LINKER_DIR/aarch64-linux-android24-clang"
+          echo "CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER=$LINKER_DIR/aarch64-linux-android24-clang" >> "$GITHUB_ENV"
+          echo "Android linker wrapper configured: $LINKER_DIR/aarch64-linux-android24-clang"
 
       - name: Install Prism UI dependencies
         working-directory: prism-upstream/app
